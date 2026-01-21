@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>TP3 Simulation IA Interactive</title>
+<style>
+body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
+h1 { text-align: center; color: #333; }
+section { background: #fff; padding: 20px; margin-bottom: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+label { display: inline-block; width: 200px; }
+select, button { padding: 5px 10px; margin: 5px 0; }
+.output { background: #eee; padding: 10px; margin-top: 10px; border-radius: 5px; min-height: 60px; }
+.node { fill: #69c; stroke: #333; stroke-width: 2px; cursor: pointer; }
+.node.visited { fill: #f39c12; }
+.arrow { stroke: #333; stroke-width: 2px; marker-end: url(#arrowhead); cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>TP3 - Simulation IA Interactive</h1>
+
+<!-- Partie 1 -->
+<section>
+<h2>Partie 1 : Système Expert (Textile)</h2>
+<label for="tissu">Choisir un tissu :</label>
+<select id="tissu">
+<option value="">--Sélectionner--</option>
+<option value="T1">T1</option>
+<option value="T2">T2</option>
+<option value="T3">T3</option>
+<option value="T4">T4</option>
+</select>
+<button onclick="simulateExpert()">Simuler étape par étape</button>
+<div id="expertOutput" class="output"></div>
+</section>
+
+<!-- Partie 2 -->
+<section>
+<h2>Partie 2 : Raisonnement Flou (Moteur)</h2>
+<label for="moteur">Choisir un moteur :</label>
+<select id="moteur">
+<option value="">--Sélectionner--</option>
+<option value="M1">M1</option>
+<option value="M2">M2</option>
+<option value="M3">M3</option>
+</select>
+<button onclick="simulateFuzzy()">Simuler étape par étape</button>
+<div id="fuzzyOutput" class="output"></div>
+</section>
+
+<!-- Partie 3 -->
+<section>
+<h2>Partie 3 : Résolution Espace d'États</h2>
+<p>Cliquez sur une transition pour tester un chemin de A vers D :</p>
+<button onclick="resetGraph()">Réinitialiser le graphe</button>
+<svg id="graph" width="600" height="300"></svg>
+<div id="stateOutput" class="output"></div>
+</section>
+
+<script>
+// Partie 1 - Système Expert
+function simulateExpert() {
+    const tissu = document.getElementById('tissu').value;
+    if(!tissu){ document.getElementById('expertOutput').innerHTML='Sélectionner un tissu.'; return; }
+    const faits={T1:{defaut:'Oui',epaisseur:'Épaisse'}, T2:{defaut:'Non',epaisseur:'Normale'}, T3:{defaut:'Non',epaisseur:'Épaisse'}, T4:{defaut:'Oui',epaisseur:'Normale'}};
+    const f=faits[tissu];
+    let steps=[];
+    if(f.defaut==='Oui') steps.push('R1 activée : Défaut visible = Oui → NON conforme');
+    if(f.epaisseur==='Épaisse') steps.push('R2 activée : Épaisseur = Épaisse → NON conforme');
+    if(f.defaut==='Non' && f.epaisseur==='Normale') steps.push('R3 activée : Défaut Non & Épaisseur Normale → Conforme');
+    let decision=(f.defaut==='Oui'||f.epaisseur==='Épaisse')?'Tissu NON conforme':'Tissu Conforme';
+    let i=0;
+    document.getElementById('expertOutput').innerHTML=`Défaut visible: ${f.defaut}<br>Épaisseur: ${f.epaisseur}<br>--- Simulation ---`;
+    const interval=setInterval(()=>{
+        if(i<steps.length){ document.getElementById('expertOutput').innerHTML+=`<br>${steps[i]}`; i++; }
+        else { document.getElementById('expertOutput').innerHTML+=`<br><b>Décision finale: ${decision}</b>`; clearInterval(interval); }
+    },1000);
+}
+
+// Partie 2 - Raisonnement Flou détaillé
+function simulateFuzzy(){
+    const moteur=document.getElementById('moteur').value;
+    if(!moteur){ document.getElementById('fuzzyOutput').innerHTML='Sélectionner un moteur.'; return;}
+    const faits={M1:{temp:'Un peu chaude',vib:'Moyenne'},M2:{temp:'Très chaude',vib:'Forte'},M3:{temp:'Moyenne',vib:'Faible'}};
+    const rules=[
+        {id:'F1', temp:'Très chaude', vib:'Forte', risque:'ÉLEVÉ'},
+        {id:'F2', temp:'Un peu chaude', vib:'Moyenne', risque:'MOYEN'},
+        {id:'F3', temp:'Moyenne', vib:'Faible', risque:'FAIBLE'}
+    ];
+    const f=faits[moteur];
+    let steps=[];
+    rules.forEach(r=>{
+        steps.push(`Vérification ${r.id} : Température=${r.temp}, Vibration=${r.vib}`);
+    });
+    let i=0;
+    const interval=setInterval(()=>{
+        if(i<steps.length){
+            document.getElementById('fuzzyOutput').innerHTML=steps[i]; i++;
+        } else {
+            const ruleChosen=rules.find(r=>r.temp===f.temp && r.vib===f.vib);
+            const color=ruleChosen.risque==='ÉLEVÉ'?'red':ruleChosen.risque==='MOYEN'?'orange':'green';
+            document.getElementById('fuzzyOutput').innerHTML+=`<br>Règle choisie : ${ruleChosen.id}<br><span style='color:${color}'>Risque final : ${ruleChosen.risque}</span>`;
+            clearInterval(interval);
+        }
+    },1000);
+}
+
+// Partie 3 - Espace d'états interactif
+const nodes={A:{x:50,y:150},B:{x:200,y:50},C:{x:200,y:250},D:{x:500,y:150},E:{x:350,y:250}};
+const edges=[['A','B'],['A','C'],['B','D'],['C','D'],['C','E'],['E','D']];
+const forbidden=[['B','C']];
+let current='A';
+let path=['A'];
+
+function createGraph(){
+    const graph=document.getElementById('graph');
+    graph.innerHTML='';
+    const defs=document.createElementNS('http://www.w3.org/2000/svg','defs');
+    const marker=document.createElementNS('http://www.w3.org/2000/svg','marker');
+    marker.setAttribute('id','arrowhead'); marker.setAttribute('markerWidth','10'); marker.setAttribute('markerHeight','7');
+    marker.setAttribute('refX','0'); marker.setAttribute('refY','3.5'); marker.setAttribute('orient','auto');
+    const polygon=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    polygon.setAttribute('points','0 0, 10 3.5, 0 7'); polygon.setAttribute('fill','#333');
+    marker.appendChild(polygon); defs.appendChild(marker); graph.appendChild(defs);
+
+    edges.forEach(e=>{
+        const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',nodes[e[0]].x); line.setAttribute('y1',nodes[e[0]].y);
+        line.setAttribute('x2',nodes[e[1]].x); line.setAttribute('y2',nodes[e[1]].y);
+        line.setAttribute('class','arrow'); line.setAttribute('marker-end','url(#arrowhead)');
+        line.setAttribute('onclick',`tryMove('${e[0]}','${e[1]}')`);
+        graph.appendChild(line);
+    });
+
+    for(let n in nodes){
+        const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+        circle.setAttribute('cx',nodes[n].x); circle.setAttribute('cy',nodes[n].y);
+        circle.setAttribute('r','20'); circle.setAttribute('class','node');
+        circle.setAttribute('id',`node${n}`);
+        const text=document.createElementNS('http://www.w3.org/2000/svg','text');
+        text.setAttribute('x',nodes[n].x); text.setAttribute('y',nodes[n].y+5);
+        text.setAttribute('text-anchor','middle'); text.setAttribute('fill','#fff');
+        text.textContent=n;
+        graph.appendChild(circle); graph.appendChild(text);
+    }
+    current='A'; path=['A'];
+    document.getElementById('stateOutput').innerHTML='Début du chemin : A';
+}
+
+function tryMove(from,to){
+    if(from!==current){ alert('Sélectionner la bonne transition depuis '+current); return;}
+    if(forbidden.some(f=>f[0]===from && f[1]===to)){ alert('Transition interdite!'); return;}
+    path.push(to); current=to;
+    document.querySelectorAll('.node').forEach(n=>n.classList.remove('visited'));
+    path.forEach(p=>document.getElementById('node'+p).classList.add('visited'));
+    document.getElementById('stateOutput').innerHTML=`Chemin actuel: ${path.join(' → ')}`;
+    if(to==='D'){ alert('Vous avez atteint D! Chemin complété.'); }
+}
+
+function resetGraph(){
+    createGraph();
+}
+
+window.onload=createGraph;
+</script>
+</body>
+</html>
